@@ -1943,7 +1943,7 @@ packages:
       - wayland-protocols
       - zlib
       - zstd
-    revision: 5
+    revision: 6
     configure:
       - args: ['cp', '@SOURCE_ROOT@/scripts/meson-@OPTION:arch-triple@.cross-file', 'meson.cross-file']
       - args:
@@ -1963,6 +1963,8 @@ packages:
         # The debug build type enables some additional output from Mesa.
         - '--buildtype=debugoptimized'
         #- '--buildtype=debug'
+        # debugoptimized leaves assert()s enabled; they cost several percent in llvmpipe's hot paths.
+        - '-Db_ndebug=true'
         - '-Dglx=dri'
         - '-Dplatforms=wayland,x11'
         - '-Dgallium-drivers=llvmpipe'
