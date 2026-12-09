@@ -1,0 +1,74 @@
+From 3ec083a2a0f014a717bc2feeb4041c0d81fdba30 Mon Sep 17 00:00:00 2001
+From: David Airlie <airlied@redhat.com>
+Date: Mon, 2 Nov 2026 10:29:31 +1000
+Subject: [PATCH] llvmpipe: fix ubo load in linear.
+
+Using get_Src ends up going through i2f conversion, so we don't
+want that for ubo offsets, so just get the value from NIR.
+
+Fixes: d9db4020 ("lavapipe: Lower push constants in NIR").
+
+Backported from https://gitlab.freedesktop.org/mesa/mesa/-/merge_requests/45830
+(commit 2fa54db7, not yet merged upstream); context adjusted for 25.2.1.
+
+Assisted-by: Claude Code (Opus 5.5)
+---
+ src/gallium/auxiliary/gallivm/lp_bld_nir_aos.c      | 13 ++++++-------
+ src/gallium/drivers/llvmpipe/lp_state_fs_analysis.c |  3 +++
+ 2 files changed, 9 insertions(+), 7 deletions(-)
+
+diff --git a/src/gallium/auxiliary/gallivm/lp_bld_nir_aos.c b/src/gallium/auxiliary/gallivm/lp_bld_nir_aos.c
+index f1df04cb..93f32e6e 100644
+--- a/src/gallium/auxiliary/gallivm/lp_bld_nir_aos.c
++++ b/src/gallium/auxiliary/gallivm/lp_bld_nir_aos.c
+@@ -231,7 +231,7 @@ emit_store_reg(struct lp_build_nir_aos_context *bld,
+ static void
+ emit_load_ubo(struct lp_build_nir_aos_context *bld,
+               unsigned nc,
+-              LLVMValueRef offset,
++              unsigned byte_offset,
+               LLVMValueRef result[NIR_MAX_VEC_COMPONENTS])
+ {
+    LLVMBuilderRef builder = bld->base.gallivm->builder;
+@@ -240,10 +240,7 @@ emit_load_ubo(struct lp_build_nir_aos_context *bld,
+    LLVMValueRef res;
+ 
+    res = bld->base.undef;
+-   offset = LLVMBuildExtractElement(builder, offset,
+-                                    lp_build_const_int32(gallivm, 0), "");
+-   assert(LLVMIsConstant(offset));
+-   unsigned offset_val = LLVMConstIntGetZExtValue(offset) >> 2;
++   unsigned offset_val = byte_offset >> 2;
+    for (unsigned chan = 0; chan < nc; ++chan) {
+       LLVMValueRef this_offset = lp_build_const_int32(gallivm,
+                                                       offset_val + chan);
+@@ -654,8 +651,10 @@ visit_load_ubo(struct lp_build_nir_aos_context *bld,
+                nir_intrinsic_instr *instr,
+                LLVMValueRef result[NIR_MAX_VEC_COMPONENTS])
+ {
+-   LLVMValueRef offset = get_src(bld, instr->src[1]);
+-   emit_load_ubo(bld, instr->def.num_components, offset, result);
++   assert(nir_src_is_const(instr->src[1]));
++   unsigned byte_offset = nir_src_as_uint(instr->src[1]);
++
++   emit_load_ubo(bld, instr->def.num_components, byte_offset, result);
+ }
+ 
+ static void
+diff --git a/src/gallium/drivers/llvmpipe/lp_state_fs_analysis.c b/src/gallium/drivers/llvmpipe/lp_state_fs_analysis.c
+index 97b25690..81930231 100644
+--- a/src/gallium/drivers/llvmpipe/lp_state_fs_analysis.c
++++ b/src/gallium/drivers/llvmpipe/lp_state_fs_analysis.c
+@@ -248,6 +248,9 @@ llvmpipe_nir_fn_is_linear_compat(const struct nir_shader *shader,
+                   nir_instr_as_load_const(intrin->src[0].ssa->parent_instr);
+                if (load->value[0].u32 != 0 || load->def.num_components > 1)
+                   return false;
++
++               if (!nir_src_is_const(intrin->src[1]))
++                  return false;
+             } else if (intrin->intrinsic == nir_intrinsic_store_deref) {
+                /*
+                 * Assume the store destination is the FS output color.
+-- 
+2.56.1
+
