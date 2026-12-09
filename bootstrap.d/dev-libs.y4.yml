@@ -3474,7 +3474,7 @@ packages:
       - xcb-proto
       - xcb-util-cursor
       - xwayland
-    revision: 12
+    revision: 13
     configure:
       - args:
         - 'meson'

@@ -1,0 +1,31 @@
+From fbefc6fa82501f0d199ced65aa679dd7963e5c2a Mon Sep 17 00:00:00 2001
+From: iretq <me@iretq.dev>
+Date: Wed, 9 Dec 2026 00:04:42 +0100
+Subject: [PATCH] gl-renderer: Use the shader float precision for sampler2D too
+
+Assisted-by: Claude Code (Opus 5.5)
+---
+ libweston/renderer-gl/fragment.glsl | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/libweston/renderer-gl/fragment.glsl b/libweston/renderer-gl/fragment.glsl
+index 2e4a8fc..4128321 100644
+--- a/libweston/renderer-gl/fragment.glsl
++++ b/libweston/renderer-gl/fragment.glsl
+@@ -75,6 +75,13 @@
+ #endif
+ 
+ precision HIGHPRECISION float;
++/*
++ * Samplers default to lowp in fragment shaders, so texture2D() results would be
++ * lowp too. Drivers that implement lowp/mediump with 16-bit floats (e.g., llvmpipe
++ * on CPUs with F16C) then insert conversions, which keeps simple shaders off
++ * llvmpipe's linear (fast 2D) rasterization path.
++ */
++precision HIGHPRECISION sampler2D;
+ 
+ /*
+  * These undeclared identifiers will be #defined by a runtime generated code
+-- 
+2.56.1
+
