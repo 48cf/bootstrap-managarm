@@ -1018,6 +1018,13 @@ def do_qemu(args):
 
         qemu_args += [
             "-chardev",
+            "file,id=user-profile,path=user-profile.bin",
+            "-device",
+            "dmalog,chardev=user-profile,tag=user-profile",
+        ]
+
+        qemu_args += [
+            "-chardev",
             "file,id=kernel-alloc-trace,path=kernel-alloc-trace.bin",
             "-device",
             "dmalog,chardev=kernel-alloc-trace,tag=kernel-alloc-trace",
