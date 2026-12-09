@@ -1,0 +1,68 @@
+From 9ec7940aec6ea1789093ee28788109f2a4832ac5 Mon Sep 17 00:00:00 2001
+From: iretq <me@iretq.dev>
+Date: Tue, 8 Dec 2026 23:50:19 +0100
+Subject: [PATCH] llvmpipe: accept texture coordinates that come directly from
+ an input
+
+Assisted-by: Claude Code (Opus 5.5)
+---
+ .../drivers/llvmpipe/lp_state_fs_analysis.c   | 39 ++++++++++++++++++-
+ 1 file changed, 37 insertions(+), 2 deletions(-)
+
+diff --git a/src/gallium/drivers/llvmpipe/lp_state_fs_analysis.c b/src/gallium/drivers/llvmpipe/lp_state_fs_analysis.c
+index 81930231..453a29d8 100644
+--- a/src/gallium/drivers/llvmpipe/lp_state_fs_analysis.c
++++ b/src/gallium/drivers/llvmpipe/lp_state_fs_analysis.c
+@@ -152,12 +152,47 @@ get_texcoord_provenance(const nir_tex_src *texcoord,
+ {
+    assert(texcoord->src_type == nir_tex_src_coord);
+ 
+-   // The parent instr of the coord should be an nir_op_vec2 alu op
+    const nir_instr *parent = texcoord->src.ssa->parent_instr;
+-   if (!parent || parent->type != nir_instr_type_alu) {
++   if (!parent)
++      return false;
++
++   // The coord may come directly from a shader input. This is the common case for
++   // GLSL shaders that pass a vec2 varying to texture2D()/texture().
++   if (parent->type == nir_instr_type_intrinsic) {
++      nir_intrinsic_instr *intrin = nir_instr_as_intrinsic(parent);
++      if (intrin->intrinsic != nir_intrinsic_load_deref)
++         return false;
++      nir_deref_instr *deref = nir_src_as_deref(intrin->src[0]);
++      if (!deref || deref->deref_type != nir_deref_type_var ||
++          deref->modes != nir_var_shader_in)
++         return false;
++      if (texcoord->src.ssa->num_components < 2)
++         return false;
++
++      *coord_fs_input_index = deref->var->data.driver_location;
++      swizzle[0] = deref->var->data.location_frac;
++      swizzle[1] = deref->var->data.location_frac + 1;
++      return swizzle[1] <= 3;
++   }
++
++   if (parent->type != nir_instr_type_alu) {
+       return false;
+    }
+    const nir_alu_instr *alu = nir_instr_as_alu(parent);
++
++   // ... or from a swizzled copy of a shader input (e.g. v.zw).
++   if (alu && alu->op == nir_op_mov) {
++      unsigned input_reg_index;
++      if (!get_nir_input_info(&alu->src[0], &input_reg_index, &swizzle[0]))
++         return false;
++      swizzle[1] = swizzle[0] - alu->src[0].swizzle[0] + alu->src[0].swizzle[1];
++      if (swizzle[1] < 0 || swizzle[1] > 3)
++         return false;
++      *coord_fs_input_index = input_reg_index;
++      return true;
++   }
++
++   // Otherwise, the parent instr of the coord should be an nir_op_vec2 alu op.
+    if (!alu || alu->op != nir_op_vec2) {
+       return false;
+    }
+-- 
+2.56.1
+
