@@ -212,6 +212,18 @@ def make_extra_entries(writer, *, protocol):
         protocol=protocol,
         extra_cmdline="kernel-profile",
     )
+    # uprof needs the PMC samples (user-profile) and posix's process/mapping events (ostrace).
+    writer.write_entry(
+        f"User-space profiling (via {name_of_protocol(protocol)})",
+        protocol=protocol,
+        extra_cmdline="user-profile ostrace",
+    )
+    # Samples every thread (servers and kernel too) and reports all processes from boot on.
+    writer.write_entry(
+        f"System-wide profiling from boot (via {name_of_protocol(protocol)})",
+        protocol=protocol,
+        extra_cmdline="user-profile=all ostrace",
+    )
 
 
 def write_live_menu(writer, *, arch, targets):
