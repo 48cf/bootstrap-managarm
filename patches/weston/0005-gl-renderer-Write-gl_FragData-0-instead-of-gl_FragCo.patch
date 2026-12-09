@@ -1,0 +1,29 @@
+From 0b5da91ba5269f2daf3fdb77432e0c250e08a948 Mon Sep 17 00:00:00 2001
+From: iretq <me@iretq.dev>
+Date: Tue, 8 Dec 2026 22:03:33 +0100
+Subject: [PATCH] gl-renderer: Write gl_FragData[0] instead of gl_FragColor
+
+Assisted-by: Claude Code (Opus 5.5)
+---
+ libweston/renderer-gl/fragment.glsl | 7 ++++++-
+ 1 file changed, 6 insertions(+), 1 deletion(-)
+
+diff --git a/libweston/renderer-gl/fragment.glsl b/libweston/renderer-gl/fragment.glsl
+index 332149b..2e4a8fc 100644
+--- a/libweston/renderer-gl/fragment.glsl
++++ b/libweston/renderer-gl/fragment.glsl
+@@ -466,5 +466,10 @@ main()
+ 		color = color * vec4(1.0 - src.a) + src;
+ 	}
+ 
+-	gl_FragColor = color;
++	/*
++	 * Write gl_FragData[0] rather than gl_FragColor: llvmpipe lowers
++	 * gl_FragColor to gl_FragData[0..7], which makes every shader
++	 * ineligible for its linear (fast 2D) rasterization path.
++	 */
++	gl_FragData[0] = color;
+ }
+-- 
+2.56.1
+
