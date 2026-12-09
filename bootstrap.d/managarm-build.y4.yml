@@ -281,7 +281,7 @@ tools:
     labels: [aarch64, riscv64]
     architecture: '@OPTION:arch@'
     from_source: binutils
-    revision: 1
+    revision: 2
     configure:
       - args:
         - '@THIS_SOURCE_DIR@/configure'
@@ -293,6 +293,8 @@ tools:
         # On recent compilers, binutils 2.26 causes implicit-fallthrough warnings, among others.
         - '--disable-werror'
         - '--disable-gdb'
+        # Emit .gnu.hash by default (like Linux distributions); mlibc's ld.so uses its bloom filter.
+        - '--enable-default-hash-style=gnu'
         # -g blows up the binary size.
         - 'CFLAGS=-O2'
     compile:
