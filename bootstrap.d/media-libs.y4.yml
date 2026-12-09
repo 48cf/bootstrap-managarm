@@ -1826,7 +1826,7 @@ packages:
     pkgs_required:
       - mlibc
       - nasm
-    revision: 4
+    revision: 5
     configure:
       # Fix ownership and permission of installed files.
       - args: ['sed', '-i', 's/cp -p/cp/', '@THIS_SOURCE_DIR@/build/make/Makefile']
@@ -1835,8 +1835,11 @@ packages:
         - '--prefix=/usr'
         - '--disable-static'
         - '--enable-shared'
-        # Generic GNU target to disable optimizations
-        - '--force-target=generic-gnu'
+        # libvpx does not know managarm. The Linux target only adds the SIMD code
+        # (selected at runtime via CPUID) and assembles it with nasm.
+        - '--target=x86_64-linux-gcc'
+        - '--as=nasm'
+        - '--enable-runtime-cpu-detect'
         - '--enable-pic'
         - '--enable-vp8'
         - '--enable-vp9'
@@ -1845,6 +1848,9 @@ packages:
         - '--disable-examples'
         - '--disable-install-docs'
         - '--disable-docs'
+        environ:
+          # Run configure's compiler checks with the cross toolchain.
+          CROSS: '@OPTION:arch-triple@-'
     build:
       - args: ['make', 'HAVE_GNU_STRIP=no', 'CC=@OPTION:arch-triple@-gcc', 'LD=@OPTION:arch-triple@-gcc', 'CXX=@OPTION:arch-triple@-g++', 'AR=@OPTION:arch-triple@-ar', 'NM=@OPTION:arch-triple@-nm', '-j@PARALLELISM@']
       - args: ['make', 'install']
