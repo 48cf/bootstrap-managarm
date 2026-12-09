@@ -208,14 +208,16 @@ packages:
   - name: gettext
     architecture: '@OPTION:arch@'
     from_source: gettext
-    stability_level: broken
     tools_required:
       - system-gcc
       - host-autoconf-v2.69
       - host-automake-v1.15
     pkgs_required:
       - mlibc
-    revision: 6
+      # Without libiconv in the build sysroot, configure does not find iconv and gettext
+      # compiles a fallback in libtextstyle (iconv-ostream.c) that GCC 14 rejects.
+      - libiconv
+    revision: 7
     configure:
       - args:
         - '@THIS_SOURCE_DIR@/configure'
