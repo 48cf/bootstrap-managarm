@@ -648,6 +648,15 @@ def do_qemu(args):
     if args.gfx not in ("default", "virtio"):
         virgl = False
 
+    # Blob resources map host memory into the guest; this is only supported together with virgl.
+    gpu_extra_args = []
+    if args.blob:
+        if args.virgl is False or args.gfx not in ("default", "virtio"):
+            print("--blob requires a virtio GPU with virgl", file=sys.stderr)
+            sys.exit(1)
+        virgl = True
+        gpu_extra_args = ["blob=true", f"hostmem={args.blob}"]
+
     if args.no_display:
         qemu_args += ["-display", "egl-headless" if virgl else "none"]
     elif args.sdl:
@@ -973,13 +982,19 @@ def do_qemu(args):
         qemu_args += ["-device", f"vfio-pci,host={args.pci_passthrough}"]
 
     # Add graphics output.
+    if args.blob and have_kvm:
+        # Older kernels cannot map the host GPU's memory into KVM guests ("kvm run failed Bad address").
+        host_version = tuple(int(x) for x in re.match(r"(\d+)\.(\d+)", os.uname().release).groups())
+        if host_version < (6, 13):
+            print("vm-util: warning: --blob with KVM needs a host kernel of 6.13 or newer", file=sys.stderr)
+
     if args.gfx == "none":
         qemu_args += ["-vga", "none"]
     elif args.gfx == "default":
         if args.arch == "x86_64":
-            qemu_args += qemu_virtio_device("virtio-vga-gl" if virgl else "virtio-vga", [], args.iommu)
+            qemu_args += qemu_virtio_device("virtio-vga-gl" if virgl else "virtio-vga", gpu_extra_args, args.iommu)
         else:
-            qemu_args += qemu_virtio_device("virtio-gpu-gl-pci" if virgl else "virtio-gpu-pci", [], args.iommu)
+            qemu_args += qemu_virtio_device("virtio-gpu-gl-pci" if virgl else "virtio-gpu-pci", gpu_extra_args, args.iommu)
     elif args.gfx == "ramfb":
         assert args.arch in {"aarch64", "riscv64"}
         qemu_args += ["-device", "ramfb"]
@@ -988,7 +1003,7 @@ def do_qemu(args):
             if args.gfx == "bga":
                 qemu_args += ["-vga", "std"]
             elif args.gfx == "virtio":
-                qemu_args += qemu_virtio_device("virtio-vga-gl" if virgl else "virtio-vga", [], args.iommu)
+                qemu_args += qemu_virtio_device("virtio-vga-gl" if virgl else "virtio-vga", gpu_extra_args, args.iommu)
             else:  # vmware
                 qemu_args += ["-vga", args.gfx]
         else:
@@ -996,7 +1011,7 @@ def do_qemu(args):
             if args.gfx == "bga":
                 qemu_args += ["-device", "bochs-display"]
             elif args.gfx == "virtio":
-                qemu_args += qemu_virtio_device("virtio-gpu-gl-pci" if virgl else "virtio-gpu-pci", [], args.iommu)
+                qemu_args += qemu_virtio_device("virtio-gpu-gl-pci" if virgl else "virtio-gpu-pci", gpu_extra_args, args.iommu)
             else:
                 assert args.gfx == "vmware"
                 qemu_args += ["-device", "vmware-svga"]
@@ -1167,6 +1182,8 @@ display_group.add_argument("--sdl", action="store_true")
 display_group.add_argument("--no-display", action="store_true")
 qemu_parser.add_argument("--virgl", action=argparse.BooleanOptionalAction,
         help="Use virgl 3D acceleration on virtio GPUs (default on under Wayland)")
+qemu_parser.add_argument("--blob", nargs="?", const="1G", metavar="HOSTMEM",
+        help="Enable virtio GPU blob resources with a host-visible region of HOSTMEM (default 1G); implies --virgl")
 qemu_parser.add_argument("--init-launch", type=str, default="weston")
 qemu_parser.add_argument("--device-spec", type=argparse.FileType('r'))
 qemu_parser.add_argument("--pci-passthrough", type=str)
