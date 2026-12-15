@@ -612,6 +612,9 @@ def do_qemu(args):
     qemu = os.environ.get("QEMU")
 
     if not qemu:
+        # Venus needs QEMU's honor-guest-pat (see below), which host-qemu does not have yet.
+        if args.venus:
+            args.use_system_qemu = True
         if not args.use_system_qemu and os.path.isfile(f"tools/host-qemu/bin/qemu-system-{args.arch}"):
             qemu = f"tools/host-qemu/bin/qemu-system-{args.arch}"
         else:
@@ -679,7 +682,15 @@ def do_qemu(args):
     if not args.no_kvm:
         # Make sure we have KVM, and are going to run the same architecture
         if os.access("/dev/kvm", os.W_OK) and os.uname().machine == args.arch:
-            qemu_args += ["-enable-kvm"]
+            # On Intel, KVM maps guest RAM as write-back regardless of the guest's PAT unless asked
+            # to honor it. Venus' host-visible memory is often uncached on the host (and written by
+            # the GPU without snooping), so the guest would read stale data through WB mappings.
+            with open("/proc/cpuinfo", "r") as file:
+                is_intel = "GenuineIntel" in file.read()
+            if args.venus and is_intel:
+                qemu_args += ["-accel", "kvm,honor-guest-pat=on"]
+            else:
+                qemu_args += ["-enable-kvm"]
             have_kvm = True
         else:
             print("No hardware virtualization available!", file=sys.stderr)
