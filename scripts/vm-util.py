@@ -648,6 +648,10 @@ def do_qemu(args):
     if args.gfx not in ("default", "virtio"):
         virgl = False
 
+    # Venus needs blob resources.
+    if args.venus and not args.blob:
+        args.blob = "1G"
+
     # Blob resources map host memory into the guest; this is only supported together with virgl.
     gpu_extra_args = []
     if args.blob:
@@ -656,6 +660,13 @@ def do_qemu(args):
             sys.exit(1)
         virgl = True
         gpu_extra_args = ["blob=true", f"hostmem={args.blob}"]
+
+    # Venus (Vulkan) needs blob resources and a host virglrenderer that is built with Venus.
+    # QEMU's documentation also asks for guest RAM from a shared memfd.
+    if args.venus:
+        gpu_extra_args += ["venus=true"]
+        qemu_args += ["-object", f"memory-backend-memfd,id=venus-mem,size={args.memory},share=on"]
+        qemu_args += ["-machine", "memory-backend=venus-mem"]
 
     if args.no_display:
         qemu_args += ["-display", "egl-headless" if virgl else "none"]
@@ -1184,6 +1195,8 @@ qemu_parser.add_argument("--virgl", action=argparse.BooleanOptionalAction,
         help="Use virgl 3D acceleration on virtio GPUs (default on under Wayland)")
 qemu_parser.add_argument("--blob", nargs="?", const="1G", metavar="HOSTMEM",
         help="Enable virtio GPU blob resources with a host-visible region of HOSTMEM (default 1G); implies --virgl")
+qemu_parser.add_argument("--venus", action="store_true",
+        help="Enable Venus (Vulkan) on the virtio GPU; implies --blob")
 qemu_parser.add_argument("--init-launch", type=str, default="weston")
 qemu_parser.add_argument("--device-spec", type=argparse.FileType('r'))
 qemu_parser.add_argument("--pci-passthrough", type=str)
